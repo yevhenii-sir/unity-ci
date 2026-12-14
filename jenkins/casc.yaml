@@ -1,0 +1,47 @@
+# Jenkins configuration as code, applied at every start. Values from docker-compose.yml.
+jenkins:
+  systemMessage: "Unity release pipelines (unity-ci)"
+  # Builds run on agents only, never on the controller.
+  numExecutors: 0
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: admin
+          password: ${JENKINS_ADMIN_PASSWORD}
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+  nodes:
+    # The agent container next to the controller (setup.sh connects it).
+    - permanent:
+        name: linux-1
+        labelString: "unity-ci linux"
+        numExecutors: 2
+        remoteFS: /home/jenkins/agent
+        launcher:
+          inbound:
+            webSocket: true
+    # The Mac for iOS archives and uploads: offline until its agent connects (README).
+    - permanent:
+        name: mac
+        labelString: "macos unity-ci"
+        numExecutors: 2
+        remoteFS: ${MAC_AGENT_DIR:-/Users/Shared/jenkins-agent}
+        launcher:
+          inbound:
+            webSocket: true
+
+unclassified:
+  location:
+    url: ${JENKINS_URL}
+  globalLibraries:
+    libraries:
+      - name: unity-ci
+        defaultVersion: v1
+        allowVersionOverride: true
+        retriever:
+          modernSCM:
+            scm:
+              git:
+                remote: ${UNITY_CI_REPO}

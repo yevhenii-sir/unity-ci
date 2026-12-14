@@ -1,2 +1,4 @@
 __pycache__/
 .venv/
+jenkins/.env
+jenkins/docker-compose.override.yml

@@ -10,7 +10,9 @@ namespace UnityCi.Editor
     {
         public const string WorkflowPath = ".github/workflows/release.yml";
         public const string ConfigPath = ".github/unity-ci.json";
+        public const string JenkinsfilePath = "Jenkinsfile";
         private const string WorkflowRef = "yevhenii-sir/unity-ci/.github/workflows/release.yml@v1";
+        private const string LibraryRef = "unity-ci@v1";
 
         public static bool Write(UnityCiSettings settings)
         {
@@ -25,6 +27,33 @@ namespace UnityCi.Editor
             if (!Application.isBatchMode)
                 EditorUtility.DisplayDialog("Unity CI", $"Wrote {WorkflowPath} and {ConfigPath}. Commit and push them.", "OK");
             return true;
+        }
+
+        // Jenkins runs the same release through the unity-ci shared library (vars/unityRelease.groovy);
+        // it reads the same .github/unity-ci.json.
+        public static bool WriteJenkinsfile(UnityCiSettings settings)
+        {
+            var errors = Validate(settings).ToList();
+            if (errors.Count > 0)
+                return BuildUtility.Fail("CI setup is incomplete:\n- " + string.Join("\n- ", errors));
+
+            Directory.CreateDirectory(Path.GetDirectoryName(ConfigPath));
+            File.WriteAllText(JenkinsfilePath, Jenkinsfile(settings).Replace("\r\n", "\n"));
+            File.WriteAllText(ConfigPath, Config(settings).Replace("\r\n", "\n"));
+            Debug.Log($"[Build] Wrote {JenkinsfilePath} and {ConfigPath}");
+            if (!Application.isBatchMode)
+                EditorUtility.DisplayDialog("Unity CI", $"Wrote {JenkinsfilePath} and {ConfigPath}. Commit and push them.", "OK");
+            return true;
+        }
+
+        private static string Jenkinsfile(UnityCiSettings settings)
+        {
+            var platforms = settings.ciAndroid && settings.ciIos ? "'android', 'ios'"
+                : settings.ciIos ? "'ios'" : "'android'";
+            return $@"// Written by Build > CI Setup (com.yevhenii.unity-ci); builds through yevhenii-sir/unity-ci.
+@Library('{LibraryRef}') _
+unityRelease(platforms: [{platforms}])
+";
         }
 
         private static IEnumerable<string> Validate(UnityCiSettings settings)

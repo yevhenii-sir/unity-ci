@@ -9,6 +9,8 @@ Google Play / App Store Connect, with iOS signed and uploaded on a self-hosted M
 - `scripts/` — what it runs: version bump, RunPod request, iOS archive on the Mac.
 - `runner/` — on-demand self-hosted runners for the Mac (one install for all projects).
 - `builder/` — the RunPod service and its worker image (`.github/workflows/image.yml`).
+- `vars/unityRelease.groovy`, `jenkins/` — the same release on Jenkins instead of GitHub
+  Actions: a shared library and a Docker setup for the server (see Jenkins).
 
 This repo holds no secrets and has no runners attached; projects run the workflow on their
 own runners with their own secrets.
@@ -58,6 +60,42 @@ curl -fsSL https://raw.githubusercontent.com/yevhenii-sir/unity-ci/v1/runner/ins
 Config `~/.unity-ci-runner/config.json`, log `~/Library/Logs/unity-ci-runner/dispatcher.log`
 (one log per runner next to it). `python3 ~/.unity-ci-runner/dispatcher.py --check` lists
 the watched repos.
+
+## Jenkins
+
+The same release, run by Jenkins instead of GitHub Actions: `vars/unityRelease.groovy` is a
+Jenkins shared library (the counterpart of `release.yml`) and runs the same scripts and the
+same RunPod builder. Jenkins plugins are installed on the server (`jenkins/plugins.txt`); a
+project only needs its `Jenkinsfile`, written by Build > CI Setup > Write Jenkinsfile:
+
+```groovy
+@Library('unity-ci@v1') _
+unityRelease(platforms: ['android', 'ios'])
+```
+
+Server: `jenkins/setup.sh` starts the controller and a Linux agent with Docker Compose
+(configuration as code in `jenkins/casc.yaml`, admin password in `jenkins/.env`). Jenkins
+listens on 127.0.0.1:8090 only; open it through a tunnel, `ssh -N -L 8090:127.0.0.1:8090
+<server>`, at http://localhost:8090.
+
+Adding a project:
+
+1. New Item > Pipeline, Definition: Pipeline script from SCM, Git, the repo's HTTPS URL with
+   the `github` credentials, branch `*/main`. No build triggers: releases start by hand
+   (Build with Parameters); the first build only registers the parameters, and builds started
+   by anything but a user end as NOT_BUILT.
+2. Manage Jenkins > Credentials, global: `github` (Username with password: any user name and
+   a fine-grained token with Contents read/write on the projects), `runpod-api-key`; for iOS
+   `asc-key-id`, `asc-issuer-id`, `asc-key-p8` (base64), `ios-dist-p12` (base64),
+   `ios-dist-p12-password`, all Secret text. Other ids: `unityRelease(credentials: [runpod: '...'])`.
+3. RunPod secrets as for GitHub Actions (Adding a project, step 4).
+
+DRY_RUN commits and tags in the agent's workspace and prints the RunPod request without
+pushing or building anything. Version, Android and the iOS export run on `unity-ci` agents
+(the Linux agent; they only wait for RunPod), the iOS archive and upload on a `macos` agent:
+the `mac` node, connected from the Mac with Java 21 and the agent from Manage Jenkins > Nodes >
+mac (it shows the `java -jar agent.jar -url ... -secret ... -name mac -webSocket` command;
+with the tunnel above the URL is http://localhost:8090/).
 
 ## Versions
 

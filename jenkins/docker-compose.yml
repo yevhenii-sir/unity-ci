@@ -1,0 +1,34 @@
+# Jenkins for unity-ci: the controller on 127.0.0.1:8090 (reach it through an SSH tunnel)
+# and a Linux agent. Start with ./setup.sh, which writes .env.
+services:
+  jenkins:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${JENKINS_PORT:-8090}:8080"
+    environment:
+      JENKINS_ADMIN_PASSWORD: ${JENKINS_ADMIN_PASSWORD}
+      JENKINS_URL: ${JENKINS_URL:-http://localhost:8090/}
+      UNITY_CI_REPO: ${UNITY_CI_REPO:-https://github.com/yevhenii-sir/unity-ci.git}
+    volumes:
+      - home:/var/jenkins_home
+
+  agent:
+    build:
+      context: .
+      dockerfile: agent.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - jenkins
+    environment:
+      JENKINS_URL: http://jenkins:8080
+      JENKINS_AGENT_NAME: linux-1
+      JENKINS_SECRET: ${AGENT_SECRET:-}
+      JENKINS_WEB_SOCKET: "true"
+      JENKINS_AGENT_WORKDIR: /home/jenkins/agent
+    volumes:
+      - agent:/home/jenkins/agent
+
+volumes:
+  home:
+  agent:

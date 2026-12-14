@@ -14,7 +14,7 @@ namespace UnityCi.Editor
         [SettingsProvider]
         private static SettingsProvider Create() => new UnityCiSettingsProvider
         {
-            keywords = new HashSet<string> { "build", "ci", "release", "github", "runpod" }
+            keywords = new HashSet<string> { "build", "ci", "release", "github", "jenkins", "runpod" }
         };
 
         [MenuItem("Build/CI Setup...", priority = 60)]
@@ -44,6 +44,13 @@ namespace UnityCi.Editor
                 "and run Actions > Release.", MessageType.Info);
             if (GUILayout.Button("Write GitHub workflow files"))
                 WorkflowFiles.Write(UnityCiSettings.instance);
+
+            EditorGUILayout.HelpBox(
+                $"Jenkins instead: writes {WorkflowFiles.JenkinsfilePath} and {WorkflowFiles.ConfigPath} for the unity-ci " +
+                "shared library. Create a Pipeline job from the repo's Jenkinsfile; the credentials are in the unity-ci README.",
+                MessageType.Info);
+            if (GUILayout.Button("Write Jenkinsfile"))
+                WorkflowFiles.WriteJenkinsfile(UnityCiSettings.instance);
         }
     }
 }

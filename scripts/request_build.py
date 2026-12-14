@@ -6,6 +6,8 @@ BUILD_CONFIG (Release or Debug, Android only), PLAY_UPLOAD=false, PLAY_TRACK (in
 alpha, beta, production), PLAY_STATUS (draft or completed), IOS_BUILD_NUMBER,
 RUNPOD_JOB_FILE.
 `request_build.py --cancel JOB_ID` cancels a build job (PLATFORM picks the endpoint).
+`request_build.py --dry-run` prints the request and sends nothing (no RunPod or GitHub
+secrets needed).
 
 Android: the builder clones the tag and runs the project's build method. Release attaches
 the build to the GitHub Release of the tag and uploads the AAB to Google Play when the
@@ -29,9 +31,12 @@ def platform():
     return os.environ.get("PLATFORM") or "android"
 
 
+def queue_name():
+    return f"{platform()}_{os.environ['UNITY_VERSION'].replace('.', '_')}"
+
+
 def queue():
-    unity = os.environ["UNITY_VERSION"].replace(".", "_")
-    return runpod.Queue(app="unity-builder", name=f"{platform()}_{unity}")
+    return runpod.Queue(app="unity-builder", name=queue_name())
 
 
 def cancel(job_id):
@@ -80,6 +85,12 @@ def main():
     tag = os.environ["RELEASE_TAG"]
     timeout_min = config.get("timeout_min", 90)
     label, request = (ios_request if platform() == "ios" else android_request)(config)
+    if sys.argv[1:] == ["--dry-run"]:
+        print(f"Dry run: would build {tag} ({label}) on unity-builder/{queue_name()}")
+        print(json.dumps(dict(repo=os.environ.get("GITHUB_REPOSITORY", ""), tag=tag,
+                              project=config.get("secrets_prefix", ""),
+                              timeout_min=timeout_min, **request), indent=2))
+        return
     print(f"Building {tag} ({label}) on unity-builder/{queue().resource_name}", flush=True)
     # spawn + result: .remote() gives up waiting after 300 s while the build runs on.
     job = queue().spawn(
